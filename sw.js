@@ -1,5 +1,5 @@
 // Service Worker: App-Huelle immer frisch, Uebungsbilder dauerhaft im Cache.
-const APP = "training-app-v3";
+const APP = "training-app-v4";
 const IMG = "training-img-v1";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 

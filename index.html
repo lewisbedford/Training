@@ -415,6 +415,9 @@ body{background:linear-gradient(165deg,#CDEFE4 0%,#EEF3EA 42%,#F8E9DD 72%,#FBD3B
 .mdot{width:10px;height:10px;border-radius:50%;background:#fff;flex:none;animation:mp 1.6s infinite}@keyframes mp{50%{opacity:.35}}
 body.hasbar #view{padding-top:64px}
 .cyc{grid-template-columns:20px minmax(0,1fr) auto;gap:8px;padding:10px 6px 10px 12px}.cyc .n{text-align:center}.cyc .cc{gap:0}.cyc .cc button{width:28px}.cyc b{font-size:14.5px}
+.cam{position:relative;margin-top:14px;border-radius:22px;overflow:hidden;background:#0E2C28;aspect-ratio:4/3}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.camf{position:absolute;left:12%;right:12%;top:26%;bottom:26%;border:3px solid rgba(255,255,255,.9);border-radius:16px;box-shadow:0 0 0 2000px rgba(14,44,40,.35)}
 </style>
 
 <div class="wrap"><main id="view"></main><div class="store" id="store"></div></div>
@@ -820,7 +823,7 @@ let sw=null;
 document.addEventListener("touchstart",e=>{const sh=e.target.closest&&e.target.closest("#sheetEl");if(!sh)return;if(sh.scrollTop>0&&!e.target.closest(".grab"))return;sw={y:e.touches[0].clientY,el:sh,dy:0};sh.style.transition="none";},{passive:true});
 document.addEventListener("touchmove",e=>{if(!sw)return;sw.dy=Math.max(0,e.touches[0].clientY-sw.y);if(sw.dy>0){sw.el.style.transform=`translateY(${sw.dy}px)`;}},{passive:true});
 document.addEventListener("touchend",()=>{if(!sw)return;const s=sw;sw=null;s.el.style.transition="transform .2s";if(s.dy>90){s.el.style.transform="translateY(100%)";setTimeout(closeSheet,180);}else s.el.style.transform="";});
-function renderSheet(){const el=$("#sheet");const sh=S.sheet;if(!sh){el.innerHTML="";if(sheetHist){sheetHist=false;try{history.back();}catch(e){}}return;}
+function renderSheet(){const el=$("#sheet");const sh=S.sheet;if(!sh||sh.type!=="fcam")camStop();if(!sh){el.innerHTML="";if(sheetHist){sheetHist=false;try{history.back();}catch(e){}}return;}
  let inner="";
  if(sh.type==="mus"){const real=sorted(),list=real.length?real:sample(),wk=weekLoad(list),F=fat(list),m=sh.m;
   const exs=[];DAYS.forEach(d=>exList(d).forEach(x=>{if(x.m.some(z=>z[0]===m&&z[1]>=.5))exs.push(exName(x));}));
@@ -837,6 +840,7 @@ function renderSheet(){const el=$("#sheet");const sh=S.sheet;if(!sh){el.innerHTM
   <textarea id="bk-in" style="width:100%;height:140px;border:1px solid var(--line);border-radius:10px;padding:10px;font:12px ui-monospace,monospace" placeholder="Gesicherten Text hier einfügen"></textarea>
   <input type="file" id="bk-file" accept=".json,application/json,text/plain" style="margin-top:8px;font-size:13px">
   <button class="btn primary big" style="margin-top:12px" data-act="bk-load">Laden</button>`;}
+ else if(sh.type==="fcam"){inner=`<h3>Barcode scannen</h3><div class="cam"><video id="camv" muted playsinline autoplay></video><div class="camf"></div></div><p class="sub" id="camst" style="font-size:13px;text-align:center;margin:10px 0 12px">Kamera wird gestartet</p><button class="btn" style="width:100%" data-act="f-scanfile">Stattdessen Foto wählen</button>`;}
  else if(sh.type==="setup"){inner=`<div class="label">Erster Start</div><h3>Kurz zu dir</h3><p class="sub" style="font-size:13px;margin:6px 0 0">Gewicht, Größe und Alter braucht die App, um Kalorienverbrauch und Tagesziel zu schätzen. Alles bleibt auf diesem Gerät und du kannst es jederzeit in den Einstellungen ändern.</p>
   <div class="grid2"><div class="field"><label for="set-kg">Körpergewicht (kg)</label><input id="set-kg" inputmode="decimal" placeholder="z. B. 80"></div><div class="field"><label for="set-cm">Körpergröße (cm)</label><input id="set-cm" inputmode="numeric" placeholder="z. B. 175"></div></div>
   <div class="field"><label for="set-age">Alter</label><input id="set-age" inputmode="numeric" placeholder="z. B. 25"></div>
@@ -1417,6 +1421,36 @@ async function fOFF(code){
  const p=j.product,nu=p.nutriments||{},g=x=>Number(nu[x])||0,k=nu["energy-kcal_100g"]!=null?g("energy-kcal_100g"):g("energy_100g")/4.184;
  const gr=Number(p.serving_quantity)||100;
  return {n:((p.product_name_de||p.product_name||"Produkt")+(p.brands?" ("+String(p.brands).split(",")[0]+")":"")).slice(0,60),base:{k,p:g("proteins_100g"),c:g("carbohydrates_100g"),f:g("fat_100g")},g:gr,k:k*gr/100,p:g("proteins_100g")*gr/100,c:g("carbohydrates_100g")*gr/100,f:g("fat_100g")*gr/100,note:"Werte laut Open Food Facts, Menge anpassbar.",src:"off"};}
+const CAM={stream:null,timer:null};
+function camStop(){if(CAM.timer){clearInterval(CAM.timer);CAM.timer=null;}if(CAM.stream){CAM.stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});CAM.stream=null;}}
+function camOk(){return !!("BarcodeDetector" in window&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);}
+function fScanFile(){fPick(f=>fRun("Produkt wird gesucht",()=>fScan(f)));}
+async function fCam(){
+ if(!camOk()){fScanFile();return;}
+ S.sheet={type:"fcam"};renderSheet();
+ let st;
+ try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}});}
+ catch(e){if(S.sheet&&S.sheet.type==="fcam"){S.sheet=null;renderSheet();}toast("Kamera nicht freigegeben. Wähle stattdessen ein Foto.");fScanFile();return;}
+ if(!S.sheet||S.sheet.type!=="fcam"){st.getTracks().forEach(t=>{try{t.stop();}catch(e){}});return;}
+ CAM.stream=st;
+ const v=$("#camv");if(!v){camStop();return;}
+ v.srcObject=st;try{await v.play();}catch(e){}
+ const lab=$("#camst");if(lab)lab.textContent="Barcode in den Rahmen halten";
+ let det;try{det=new BarcodeDetector();}catch(e){camStop();if(S.sheet&&S.sheet.type==="fcam"){S.sheet=null;renderSheet();}fScanFile();return;}
+ let busy=false;
+ CAM.timer=setInterval(async()=>{
+  if(!S.sheet||S.sheet.type!=="fcam"){camStop();return;}
+  if(busy||v.readyState<2)return;busy=true;
+  let res=[];try{res=await det.detect(v);}catch(e){busy=false;return;}
+  busy=false;if(!res.length)return;
+  const raw=String(res[0].rawValue||"").trim();if(!raw)return;
+  camStop();try{bEnd();}catch(e){}
+  const code=/^\d{6,14}$/.test(raw)?raw:null;
+  fRun("Produkt wird gesucht",async()=>{
+   if(code)return await fOFF(code);
+   throw new Error("Das war kein Produkt-Barcode. Trag die Werte von Hand ein.");
+  });
+ },300);}
 async function fScan(file){
  const blob=await fShrink(file,1280);let code=null,raw=null;
  if("BarcodeDetector" in window){try{const det=new BarcodeDetector(),res=await det.detect(await createImageBitmap(blob));if(res.length){raw=res[0].rawValue;if(/^\d{6,14}$/.test(raw))code=raw;}}catch(e){}}
@@ -1429,7 +1463,8 @@ document.addEventListener("click",ev=>{
  if(a==="fd-prev"){fShift(-1);render();}
  else if(a==="fd-next"){fShift(1);render();}
  else if(a==="f-photo"){fPick(f=>fRun("Claude schätzt dein Gericht",async()=>fAI("Das Foto zeigt eine Mahlzeit. Erkenne die Bestandteile, schätze die Mengen und berechne die Nährwerte für die gesamte abgebildete Portion. "+F_JSON,await fShrink(f,1024))));}
- else if(a==="f-scan"){fPick(f=>fRun("Produkt wird gesucht",()=>fScan(f)));}
+ else if(a==="f-scan"){fCam();}
+ else if(a==="f-scanfile"){fScanFile();}
  else if(a==="f-text"){S.sheet={type:"ftext"};renderSheet();}
  else if(a==="f-text-go"){const t=($("#ft-t").value||"").trim();if(!t){toast("Beschreibe kurz, was du gegessen hast.");return;}
   fRun("Claude schätzt",()=>fAI("Schätze die Nährwerte für folgendes Essen (gesamte Portion): "+t.slice(0,600)+". "+F_JSON));}
